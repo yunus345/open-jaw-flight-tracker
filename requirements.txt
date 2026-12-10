@@ -1,0 +1,7 @@
+certifi==2026.11.20
+faster-flights==3.8.0
+primp==2.0.2
+protobuf==7.36.2
+PyYAML==6.0.4
+selectolax==1.0.2
+typing_extensions==4.16.0

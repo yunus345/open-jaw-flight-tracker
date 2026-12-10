@@ -1,0 +1,122 @@
+# Example configuration. Copy it to config.yaml and edit, or run `python ayarla.py`
+# to answer a few questions and have config.yaml written for you.
+#
+# Only five keys are required: origins, airports, outbound_dates, return_dates,
+# trip_nights. Everything else is optional and shows its default value here.
+# Unknown keys are rejected, so a typo cannot be silently ignored.
+#
+# Example trip: Istanbul -> Iberian Peninsula, 9-13 nights in May 2027,
+# land in Portugal and fly home from Spain (or the other way round).
+
+# ── Where you fly from ─────────────────────────────────────────────────────────
+# One or more IATA codes. With several, every outbound and return is searched
+# from/to each of them, and the combinations may mix them (fly out of IST,
+# come back to SAW) unless require_same_origin is true.
+origins: [IST, SAW]
+
+# Optional: cost of getting to an origin airport (per person, one way, in
+# `currency`). Added once to each leg that uses that airport.
+origin_transfer: {SAW: 8}
+require_same_origin: false
+
+# ── Where you may land / fly home from ────────────────────────────────────────
+# name:     shown in reports (defaults to the code)
+# group:    region used by `compat` and `route_labels` (defaults to the code)
+# transfer: estimated airport <-> city cost per person (defaults to 0)
+airports:
+  LIS: {name: Lisbon,   group: PT,  transfer: 2}
+  OPO: {name: Porto,    group: PT,  transfer: 2}
+  MAD: {name: Madrid,   group: MAD, transfer: 5}
+  BCN: {name: Barcelona, group: BCN, transfer: 6}
+  SVQ: {name: Seville,  group: AND, transfer: 4}
+  AGP: {name: Malaga,   group: AND, transfer: 4}
+
+# ── Dates ─────────────────────────────────────────────────────────────────────
+outbound_dates: {start: 2027-05-01, end: 2027-05-07}   # every day in this range is searched
+return_dates:   {start: 2027-05-10, end: 2027-05-20}
+# Allowed trip length in nights. Counted as "actual" nights: an outbound that
+# lands after midnight and a return that leaves before midnight_departure_before
+# each cost a night (see README).
+trip_nights:    {min: 9, max: 13}
+
+# ── Prices ────────────────────────────────────────────────────────────────────
+currency: EUR                 # prices are requested from Google in this currency
+# second_currency: {code: TRY, label: TL}   # optional: show totals converted too (daily ECB rate)
+travelers: 1                  # prices are always for 1 adult; >1 only adds a "check for N seats" note
+language: en-GB               # Google Flights interface language used for the request
+
+# ── Scanning (be polite) ──────────────────────────────────────────────────────
+delay_seconds: {min: 2, max: 5}     # random pause between requests
+max_consecutive_errors: 5           # stop the scan (and notify) after this many errors in a row
+bot_wait_seconds: [15, 30, 60]      # waits before retrying after a robot-check page, escalating
+include_bags: false                 # true: also query "1 carry-on bag" fares (doubles the requests)
+
+# ── Flight times ──────────────────────────────────────────────────────────────
+morning_arrival_before: "12:00"     # outbound landing before this = "sabah iniş" (morning arrival)
+late_departure_after: "14:00"       # return leaving after this = "geç dönüş" (late return)
+midnight_departure_before: "05:00"  # return leaving before this counts as the previous night
+long_flight_hours: 10               # longer flights are flagged
+max_duration_hours: null            # a number drops longer flights entirely
+
+# ── Route fit (optional) ──────────────────────────────────────────────────────
+# Rows = group you land in, columns = group you fly home from.
+# iyi/good: fine · orta/medium: allowed, ranked with a penalty · kaçın/avoid: dropped.
+# Pairs that are not listed count as good. Leave compat out (or {}) and every
+# pair is equal: no penalty and no fit column.
+compat:
+  PT:  {PT: medium, MAD: good,   BCN: good,   AND: good}
+  MAD: {PT: good,   MAD: medium, BCN: good,   AND: medium}
+  BCN: {PT: good,   MAD: good,   BCN: avoid,  AND: good}
+  AND: {PT: good,   MAD: medium, BCN: good,   AND: avoid}
+medium_penalty: 25                  # added to the ranking score of "medium" pairs (not to the price)
+
+# ── Route labels (optional) ───────────────────────────────────────────────────
+# Short names for the itineraries you are considering. land / ret are groups.
+# land_airport: only this landing airport matches. require_morning_arrival:
+# a later landing is flagged "<label> için geç" (too late for <label>).
+# Pairs without a label show as "diğer" (other). Leave it out to hide the column.
+route_labels:
+  - {land: PT,  ret: BCN, label: A}
+  - {land: PT,  ret: AND, label: B}
+  - {land: AND, ret: PT,  label: C, require_morning_arrival: true}
+
+# ── Output and notifications ──────────────────────────────────────────────────
+top_n: 15                           # rows in the main table
+top_max_per_pair: 2                 # same (landing, return) airport pair at most this often in it
+notify_threshold: null              # a number: "price dropped" alert when the best total is below it
+notify_drop: 20                     # "price dropped" alert when the best total fell more than this since the previous day
+schedule_time: "09:00"              # daily run time used by `python zamanla.py`
+
+# Optional: also send the daily summary (and alerts) to Telegram. See README -> Telegram.
+# The token is a password: config.yaml is in .gitignore, never commit or share it.
+# telegram:
+#   bot_token: "123456789:AA..."     # from @BotFather
+#   chat_id: 123456789               # find it with: python notify.py --telegram-chat-id
+
+# ── Mini scan for testing (python main.py --mini) ─────────────────────────────
+# Writes to a separate database. Defaults: first 2 airports, first 2 dates of each range.
+# mini_scan:
+#   db: data/test_mini.sqlite
+#   airports: [LIS, BCN]
+#   outbound_dates: [2027-05-02, 2027-05-04]
+#   return_dates: [2027-05-12, 2027-05-14]
+
+# ── One-off discovery scan (optional, python kesif.py) ────────────────────────
+# Are other airports reachable, and cheaper than the ones above? Uses its own
+# database and report (output/kesif/), never mixes with the daily scan.
+# compare: airports from the list above whose prices (from the daily scan, same
+# dates) the candidate is compared with. "ekle" (add) = flights exist and are at
+# least min_saving cheaper.
+# kesif:
+#   outbound_dates: [2027-05-02, 2027-05-05]
+#   return_dates:   [2027-05-12, 2027-05-16]
+#   min_saving: 10
+#   airports:
+#     FAO: {name: Faro,     compare: [LIS],      transfer_hours: null, transfer: null}
+#     VLC: {name: Valencia, compare: [MAD, BCN], transfer_hours: null, transfer: null}
+#   alt_origin:                    # optional: also try leaving from another airport
+#     code: ADB
+#     name: Izmir
+#     airports: [LIS, BCN]
+#     access_cost: null            # one-way cost to reach it; added to each direction
+#     access_label: Ist.-Izmir

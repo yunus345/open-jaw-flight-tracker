@@ -1,0 +1,127 @@
+# Real-world example (comments in Turkish): Izmir (ADB) -> Western Europe open-jaw,
+# Amsterdam / Brussels / Paris / Cologne, 8-12 nights, late January 2027, 3 travellers.
+# Every key is explained in config.example.yaml.
+#
+# Batı Avrupa gezisi ayarları: İzmir'den Amsterdam / Brüksel / Paris / Köln, 8-12 gece.
+
+schedule_time: "09:00"               # günlük otomatik tarama saati (zamanla.py; keşif bu saatin çevresinde çalışmaz)
+
+# ── Kalkış ──
+origins: [ADB]
+# İstanbul seçenekleri (varsayılan kapalı). Açmak için origins listesine ekle: [ADB, IST, SAW]
+# origin_transfer: {IST: 30, SAW: 30}   # o kalkışa ulaşım (kişi başı, tek yön), her bacağa eklenir
+
+# ── Avrupa havalimanları ──
+# group: rota uyumu bölgesi, transfer: şehre ulaşım tahmini (kişi başı, €, doğrulanmadı)
+airports:
+  DUS: {name: Düsseldorf,              group: DE,  transfer: 5}
+  CGN: {name: Köln/Bonn,               group: DE,  transfer: 5}
+  AMS: {name: Amsterdam Schiphol,      group: NL,  transfer: 6}
+  EIN: {name: Eindhoven,               group: NL,  transfer: 20}
+  BRU: {name: Brüksel,                 group: BE,  transfer: 10}
+  CRL: {name: Brüksel-Charleroi,       group: BE,  transfer: 17}
+  CDG: {name: Paris CDG,               group: PAR, transfer: 12}
+  ORY: {name: Paris Orly,              group: PAR, transfer: 12}
+  # BVA: İzmir'den iki yönde de uçuş çıkmadı (9 Ara 2026 taraması); kapatıldı. Açmak için # işaretini kaldır.
+  # BVA: {name: Paris Beauvais,          group: PAR, transfer: 17}
+  FRA: {name: Frankfurt,               group: FRA, transfer: 25}
+
+# ── Tarihler ──
+outbound_dates: {start: 2027-01-22, end: 2027-01-31}   # ADB -> Avrupa
+return_dates:   {start: 2027-01-31, end: 2027-02-10}   # Avrupa -> ADB
+trip_nights:    {min: 8, max: 12}                      # gece sayısı = dönüş - gidiş
+
+# ── Sorgu ──
+currency: EUR
+second_currency: {code: TRY, label: TL}   # raporda toplamın yanında TL (günlük ECB kuru)
+travelers: 3                         # fiyatlar 1 kişilik; dipnot "3 kişilik aramayla teyit et" der
+language: en-GB
+delay_seconds: {min: 2, max: 5}      # istekler arası rastgele bekleme
+max_consecutive_errors: 5            # art arda bu kadar hata -> tarama durur, bildirim
+# Google robot doğrulama sayfası gelirse tekrar denemeden önce beklenecek süreler (sn).
+# Aynı taramada 1. sayfada 15, 2.'de 30, 3. ve sonrasında 60 sn. İstek sırası her taramada karıştırılır.
+bot_wait_seconds: [15, 30, 60]
+
+# ── Bagaj ──
+# false: sadece baz (en ucuz tarife) fiyatlar taranır; bagaj havayolu sitesinden elle kontrol edilir.
+# true: her sorgu bir de "1 kabin bagajı" ile atılır (istek sayısı 2 katı). Bagajlı satırlar DB'ye
+#       carry_on_bags=1 olarak yazılır; kombinasyon yine baz fiyatla yapılır.
+include_bags: false
+
+# ── Uçuş seçimi (kombinasyon için) ──
+morning_arrival_before: "12:00"      # gidişte bundan önce inen = sabah inişi
+late_departure_after: "14:00"        # dönüşte bundan sonra kalkan = geç dönüş
+# Dönüşte bundan önce kalkan = "gece yarısı kalkış": önceki akşam havalimanında olmak gerekir,
+# fiili gece = gece - 1. 8-12 gece filtresi fiili geceye göre. Gidişte bundan önce kalkan
+# veya ertesi gün inen uçuşlar "gece uçuşu" diye işaretlenir.
+midnight_departure_before: "05:00"
+long_flight_hours: 10                # bunu aşan uçuşlar işaretlenir
+max_duration_hours: null             # sayı yazılırsa bunu aşan uçuşlar elenir (null = kapalı)
+
+# ── Rota uyumu ──
+# satır = iniş grubu, sütun = dönüş grubu. kaçın = elenir, orta = ceza eklenir
+compat:
+  DE:  {PAR: iyi,   DE: orta, NL: iyi,  BE: iyi,  FRA: orta}
+  NL:  {PAR: iyi,   DE: iyi,  NL: orta, BE: iyi,  FRA: orta}
+  BE:  {PAR: kaçın, DE: iyi,  NL: iyi,  BE: orta, FRA: orta}
+  PAR: {PAR: orta,  DE: iyi,  NL: iyi,  BE: orta, FRA: orta}
+  FRA: {PAR: iyi,   DE: orta, NL: iyi,  BE: orta, FRA: orta}
+medium_penalty: 25
+
+# ── Rota etiketleri ──
+# land/ret = iniş/dönüş grubu. land_airport verilirse sadece o havalimanına iniş eşleşir.
+# require_morning_arrival: gidiş morning_arrival_before'dan sonra inerse "<etiket> için geç" işareti.
+# Eşleşmeyen çiftler: "diğer"
+route_labels:
+  - {land: DE,  ret: PAR, label: A}
+  - {land: NL,  ret: DE,  land_airport: AMS, label: B}
+  - {land: NL,  ret: DE,  land_airport: EIN, label: F}
+  - {land: DE,  ret: BE,  label: C, require_morning_arrival: true}   # ilk akşam gece otobüsü
+  - {land: PAR, ret: DE,  label: D}
+  - {land: BE,  ret: NL,  label: E}
+  - {land: FRA, ret: FRA, label: G}
+
+# ── Çıktı ve bildirim ──
+top_n: 15
+top_max_per_pair: 2                  # ilk top_n'de aynı (iniş, dönüş) havalimanı çifti en fazla bu kadar
+notify_threshold: 150
+notify_drop: 20                      # en iyi toplam dünküne göre bundan fazla düşerse bildir
+
+# ── Keşif taraması (bir kerelik: python kesif.py) ──
+# Yeni havalimanı adaylarında İzmir bağlantısı var mı, mevcut listeden ucuz mu?
+# Ayrı DB (data/kesif.sqlite) ve ayrı rapor (output/kesif/); günlük taramaya karışmaz.
+# compare: karşılaştırılacak mevcut havalimanları (günlük taramanın aynı tarihlerdeki en ucuzu).
+# transfer_hours / transfer: şehre ulaşım tahmini; şimdilik boş (null), değerleri sonra gir.
+# Karar: uçuş var VE en ucuz fiyat bölgenin en ucuzundan en az min_saving ucuz (transfer hariç) -> "ekle".
+kesif:
+  outbound_dates: [2027-01-24, 2027-01-27, 2027-01-30]
+  return_dates:   [2027-02-02, 2027-02-06, 2027-02-09]
+  min_saving: 10
+  airports:
+    DTM: {name: Dortmund,           compare: [DUS, CGN],           transfer_hours: null, transfer: null}
+    NRN: {name: Weeze,              compare: [DUS, CGN],           transfer_hours: null, transfer: null}
+    FMO: {name: Münster/Osnabrück,  compare: [DUS, CGN],           transfer_hours: null, transfer: null}
+    RTM: {name: Rotterdam,          compare: [AMS],                transfer_hours: null, transfer: null}
+    MST: {name: Maastricht,         compare: [AMS, EIN],           transfer_hours: null, transfer: null}
+    LGG: {name: Liège,              compare: [BRU, CRL],           transfer_hours: null, transfer: null}
+    LIL: {name: Lille,              compare: [BRU, CRL, CDG, ORY], transfer_hours: null, transfer: null}
+    LUX: {name: Lüksemburg,         compare: [BRU, CRL, FRA],      transfer_hours: null, transfer: null}
+    STR: {name: Stuttgart,          compare: [FRA, CDG, ORY],      transfer_hours: null, transfer: null}
+    BSL: {name: Basel-Mulhouse,     compare: [FRA, CDG, ORY],      transfer_hours: null, transfer: null}
+    ZRH: {name: Zürih,              compare: [FRA, CDG, ORY],      transfer_hours: null, transfer: null}
+  # İstanbul (SAW) çıkışı: aynı tarihlerde SAW -> şehir ve şehir -> SAW; ADB'den aynı rotanın en ucuzuyla yan yana.
+  # access_cost: İzmir–İstanbul TEK YÖN ulaşım (kişi başı, €); şimdilik boş. Her yöne (gidiş/dönüş) bir kez eklenir.
+  alt_origin:
+    code: SAW
+    name: İstanbul
+    airports: [DUS, AMS, BRU, CDG]
+    access_cost: null
+    access_label: İzmir–İst.
+
+# ── Mini tarama (test) ──
+# Ayrı DB'ye yazar; gerçek fiyat geçmişini (data/prices.sqlite) kirletmez.
+mini_scan:
+  db: data/test_mini.sqlite
+  airports: [DUS, AMS]
+  outbound_dates: [2027-01-24, 2027-01-26]
+  return_dates: [2027-02-03, 2027-02-05]

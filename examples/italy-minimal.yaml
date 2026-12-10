@@ -1,0 +1,24 @@
+# Minimal example: two home airports, no route-fit matrix, no route labels.
+# Every pair of landing / return airports is treated the same; the ranking is
+# simply the cheapest total (tickets + transfers).
+#
+# Berlin or Hamburg -> Italy, land anywhere, fly home from anywhere, 6-10 nights.
+
+origins: [BER, HAM]
+origin_transfer: {HAM: 0, BER: 0}
+require_same_origin: true          # come back to the airport you left from
+
+airports:
+  FCO: {name: Rome Fiumicino, transfer: 14}
+  CIA: {name: Rome Ciampino,  transfer: 6}
+  MXP: {name: Milan Malpensa, transfer: 13}
+  BGY: {name: Bergamo,        transfer: 10}
+  NAP: {name: Naples,         transfer: 5}
+  VCE: {name: Venice,         transfer: 10}
+
+outbound_dates: {start: 2027-09-03, end: 2027-09-10}
+return_dates:   {start: 2027-09-10, end: 2027-09-20}
+trip_nights:    {min: 6, max: 10}
+
+currency: EUR
+notify_threshold: 120

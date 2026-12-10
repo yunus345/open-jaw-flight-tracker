@@ -1,0 +1,13 @@
+# Kişisel / yerel dosyalar (git'e girmez)
+config.yaml
+config.yaml.bak
+CLAUDE.local.md
+
+# Ortam ve üretilen dosyalar
+.venv/
+data/
+logs/
+output/
+__pycache__/
+*.pyc
+.DS_Store
