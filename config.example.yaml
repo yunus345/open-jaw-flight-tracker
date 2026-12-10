@@ -61,8 +61,10 @@ max_duration_hours: null            # a number drops longer flights entirely
 # ── Route fit (optional) ──────────────────────────────────────────────────────
 # Rows = group you land in, columns = group you fly home from.
 # iyi/good: fine · orta/medium: allowed, ranked with a penalty · kaçın/avoid: dropped.
-# Pairs that are not listed count as good. Leave compat out (or {}) and every
-# pair is equal: no penalty and no fit column.
+# Leave compat out (or {}) and every pair is equal, returns from the airport you
+# landed at included: no penalty and no fit column. When it is set, pairs that are
+# not listed count as good, and a return from the group you landed in (the diagonal
+# below, e.g. PT -> PT) can be penalised (medium) or dropped (avoid).
 compat:
   PT:  {PT: medium, MAD: good,   BCN: good,   AND: good}
   MAD: {PT: good,   MAD: medium, BCN: good,   AND: medium}

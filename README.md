@@ -1,10 +1,16 @@
-# Open-jaw flight combo tracker
+# Flight combo tracker
 
-Track Google Flights prices once a day and rank **open-jaw** trips: fly into one
-city, travel overland, fly home from another. Instead of watching single routes, it
-prices every *outbound × return* combination, adds the cost of getting from each
-airport into town, and tells you which pair is cheapest today and how that changed
+Find the cheapest way out and back when your airports and dates are flexible. Once a
+day it checks Google Flights for several candidate airports and every day in your
+travel windows. Instead of watching single routes, it prices every
+*outbound × return* combination and adds the cost of getting from each airport into
+town. Then it tells you which combination is cheapest today and how that changed
 since yesterday.
+
+Its stand-out feature is **open-jaw** trips: fly into one city, travel overland and
+fly home from another. Returns from the airport you landed at are included too, and
+they are ranked side by side with the open-jaw options, so you see which is
+actually cheaper.
 
 > **Output language:** reports, CSV headers and notifications are in Turkish
 > (the project started as a Turkish students' trip planner). A short glossary is
@@ -12,19 +18,22 @@ since yesterday.
 
 ## Why
 
-A multi-city trip rarely starts and ends in the same place. With six candidate
-airports on each side and ten possible days in each direction, there are thousands
-of ways to book it, and the cheapest outbound flight is often not part of the
-cheapest *trip*: it may only pair with an expensive or badly timed return, or land
-somewhere that costs an extra half-day and €25 to get out of.
+Flexible dates and several nearby airports add up fast. With six candidate airports
+on each side and ten possible days in each direction, there are thousands of ways to
+book a trip. The cheapest outbound flight is often not part of the cheapest *trip*:
+it may only pair with an expensive or badly timed return, or land somewhere that
+costs an extra half-day and €25 to get out of. For a multi-city trip you may also
+not want to fly home from where you landed.
 
 This tool:
 
 - searches every one-way flight from your home airport(s) to each candidate airport
   on every day in your outbound window, and back on every day in your return window;
-- builds all outbound × return pairs that fit your trip length;
-- adds per-airport transfer estimates, and optionally a penalty for awkward routes
-  (landing and leaving from the same region, or from the "wrong" corner);
+- builds all outbound × return pairs that fit your trip length, both open-jaw and
+  back from the airport you landed at;
+- adds per-airport transfer estimates, and optionally a penalty for routes you find
+  awkward (for a multi-city trip: landing and leaving from the same region, or from
+  the "wrong" corner);
 - keeps the price history in SQLite and compares each combination with the previous day.
 
 It also answers the practical question *"if I book this outbound now, which returns
@@ -133,7 +142,10 @@ To produce it yourself without sending a single request to Google:
    lost if you change the ranking later.
 3. **combine** – for each (airport, day) keep the cheapest flight, plus the cheapest
    one with a better time (morning arrival / afternoon return). Pair them, keep pairs
-   within `trip_nights`, add transfers and penalties, sort.
+   within `trip_nights`, add transfers and penalties, sort. Returns from the airport
+   you landed at are pairs like any other. Every price is the sum of two one-way
+   tickets: the round-trip fare that full-service airlines sell as a single ticket is
+   not queried (see [Limitations](#limitations-and-disclaimer)).
 4. **report** – terminal tables, CSVs, the Markdown summary and the HTML report.
 5. **notify** – one desktop notification per run with today's best total and the
    change since yesterday; the title changes to *"Fiyat düştü!"* (price dropped)
@@ -198,7 +210,7 @@ it. Unknown keys are rejected with a message, so typos do not go unnoticed.
 | `midnight_departure_before` | `"05:00"` | return leaving before this counts as the previous night |
 | `long_flight_hours` | `10` | longer flights are flagged |
 | `max_duration_hours` | none | longer flights are dropped |
-| `compat` | `{}` | route fit matrix, landing group → return group → `iyi`/`orta`/`kaçın` (or `good`/`medium`/`avoid`); empty = all pairs equal |
+| `compat` | `{}` | route fit matrix, landing group → return group → `iyi`/`orta`/`kaçın` (or `good`/`medium`/`avoid`). Empty = all pairs equal, same-airport returns included, with no penalty. When set, unlisted pairs count as good, and a return from the group you landed in (e.g. `PT → PT`) can be penalised (`medium`) or dropped (`avoid`) |
 | `medium_penalty` | `25` | added to the ranking score (not the price) of `orta` pairs |
 | `route_labels` | `[]` | `{land, ret, label, land_airport?, require_morning_arrival?}`; empty = no route column |
 | `top_n` | `15` | rows in the main table |
@@ -350,6 +362,10 @@ They make no network requests.
   included. Fewer seats may be left at that price than your group needs, and the
   airline's own site can differ slightly. **Always check the price with the airline
   before buying.**
+- **One-way fares only.** Every total is two one-way tickets added together. Round-trip
+  fares sold as a single ticket are never queried. Full-service airlines sometimes
+  price a round trip below two one-ways, so for a same-airport return also check the
+  round-trip price.
 - Transfer costs and route-fit penalties are your own estimates.
 - The script only reads prices. It never books, logs in or fills in forms.
 
@@ -361,12 +377,20 @@ MIT — see [LICENSE](LICENSE).
 
 ## Türkçe
 
-Google Flights fiyatlarını günde bir kez çekip **open-jaw** (bir şehre inip başka
-şehirden dönme) gezileri sıralayan bir araç. Tek tek rotaları değil, tüm
-*gidiş × dönüş* kombinasyonlarını fiyatlar. Havalimanı–şehir ulaşımını ekler. İstersen
-"yanlış köşeden dönüş" gibi zahmetli rotalara ceza puanı verir. Sonunda bugünün en
-iyi kombinasyonunu ve dünden farkı gösterir. "Bu gidişi şimdi alırsam hangi dönüşler
-uyar?" sorusunu da cevaplar.
+Havalimanın ve tarihin esnekse, birden çok havalimanı ve tarih için her gün en ucuz
+gidiş + dönüşü bulan bir araç. Google Flights fiyatlarını günde bir kez çeker. Tek tek
+rotaları değil, tüm *gidiş × dönüş* kombinasyonlarını fiyatlar. Havalimanı–şehir
+ulaşımını ekler. Sonunda bugünün en iyi kombinasyonunu ve dünden farkı gösterir.
+"Bu gidişi şimdi alırsam hangi dönüşler uyar?" sorusunu da cevaplar.
+
+Öne çıkan özelliği **open-jaw** gezilerdir: bir şehre inip başka bir şehirden dönmek.
+İndiğin havalimanından dönüş de hesaba katılır ve open-jaw seçenekleriyle yan yana
+sıralanır; hangisinin gerçekten ucuz olduğunu görürsün. İstersen "yanlış köşeden
+dönüş" gibi zahmetli rotalara ceza puanı verir.
+
+**Fiyat nasıl hesaplanır:** Her kombinasyonun fiyatı iki tek yön biletin toplamıdır
+(üstüne transfer eklenir). Aynı havalimanından gidiş-dönüş de bu şekilde hesaplanır.
+Klasik havayollarının tek biletle sattığı gidiş-dönüş fiyatı sorgulanmaz.
 
 **Kurulum**
 
@@ -406,8 +430,10 @@ fiyatlar kullanır ve sonucu `output/demo/` klasörüne yazar.
 → `report_html.py` (`rapor.html`) → `notify.py` (masaüstü bildirimi, Telegram).
 
 **Ayarlar:** Gezinin tüm ayarları `config.yaml`'da; kodda havalimanı veya tarih yok.
-Uyum matrisi (`compat`) ve rota etiketleri (`route_labels`) isteğe bağlı. Boş bırakılırsa
-tüm çiftler eşit sayılır ve bu sütunlar gizlenir. Birden fazla kalkış havalimanı
+Uyum matrisi (`compat`) isteğe bağlı. Boşsa tüm çiftler eşit sayılır (aynı havalimanına
+dönüş dahil): ceza yoktur ve uyum sütunu gizlenir. Doluysa listede olmayan çiftler "iyi"
+sayılır. İndiğin bölgeden dönüşe `orta` verirsen ceza alır, `kaçın` verirsen elenir.
+Rota etiketleri (`route_labels`) de isteğe bağlı; boşsa rota sütunu gizlenir. Birden fazla kalkış havalimanı
 (`origins: [IST, SAW]`) desteklenir. Tam liste yukarıdaki *Configuration* tablosunda.
 Örnekler `examples/` klasöründe.
 
@@ -429,7 +455,10 @@ Token bir şifredir. `config.yaml` git'e girmez. Token sızarsa @BotFather'a `/r
 
 **Sınırlamalar ve uyarı:** Bu, resmi olmayan bir Google Flights kazıyıcısıdır. Google'la
 bir bağı yoktur ve sayfa değişirse bozulabilir. Kişisel ve eğitim amaçlıdır.
-**Günde bir kezden sık çalıştırmayın.** Fiyatlar 1 kişilik ve en ucuz tarifedir.
+**Günde bir kezden sık çalıştırmayın.** Toplamlar her zaman iki tek yön bilettir; tek
+biletle satılan gidiş-dönüş fiyatı sorgulanmaz. Klasik havayolları gidiş-dönüşü bazen iki
+tek yönden ucuz satar; aynı havalimanına dönecekseniz gidiş-dönüş fiyatına da bakın.
+Fiyatlar 1 kişilik ve en ucuz tarifedir.
 Kabin bagajı genelde dahil değildir ve o fiyattan yeterli koltuk kalmamış olabilir.
 **Satın almadan önce havayolunun sitesinden kontrol edin.** Script sadece fiyat okur;
 bilet almaz, siteye giriş yapmaz, form doldurmaz.
