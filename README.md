@@ -196,7 +196,7 @@ it. Unknown keys are rejected with a message, so typos do not go unnoticed.
 | `return_dates` | *required* | `{start, end}` |
 | `trip_nights` | *required* | `{min, max}`, compared with *actual* nights |
 | `origin_transfer` | `{}` | cost of reaching a home airport, added to each leg that uses it |
-| `ek_ucus` | `{}` | extra flight per group, e.g. `{ES: 25}` when reaching or leaving that group needs one more flight during the trip. Added once to every combination that lands in or flies home from the group (once even if both); shown as the `ek uçuş` (extra flight) column. Empty = no column |
+| `ek_ucus` | `{}` | extra flight per group, e.g. `{ES: 25}` when reaching or leaving that group needs one more flight during the trip. Counted per leg: landing in the group adds it once, flying home from it once more (both = twice). Shown as the `ek uçuş` (extra flight) column, and the one-leg tables gain an `ek uçuş dahil` (extra flight included) column and are sorted by it. Empty = no column |
 | `require_same_origin` | `false` | return to the airport you left from |
 | `currency` | `EUR` | currency requested from Google |
 | `second_currency` | none | `{code, label}`: also show totals in this currency (daily ECB rate) |
@@ -205,6 +205,9 @@ it. Unknown keys are rejected with a message, so typos do not go unnoticed.
 | `delay_seconds` | `{min: 2, max: 5}` | random pause between requests |
 | `max_consecutive_errors` | `5` | stop the scan after this many errors in a row |
 | `bot_wait_seconds` | `[15, 30, 60]` | escalating waits after robot-check pages |
+| `alternate_dates` | `false` | scan every other date each day, see [Reducing load on Google](#reducing-load-on-google) |
+| `skip_empty` | none | `{after: 2, retry_days: 7}` (or `true`): skip queries whose last results had no flights |
+| `bot_breaker` | none | `{max_pages: 20, pause_minutes: 120, max_stops: 3}` (or `true`): pause after too many robot pages |
 | `include_bags` | `false` | also query fares with one carry-on bag (doubles requests) |
 | `morning_arrival_before` | `"12:00"` | outbound landing before this = morning arrival |
 | `late_departure_after` | `"14:00"` | return leaving after this = late return |
@@ -277,6 +280,27 @@ Keep the number of requests modest: the wizard warns above 400 per scan.
 | Windows | creates the Task Scheduler task `UcakBileti\Tarama` (runs only while you are logged in, so notifications can show); output in `logs\gorev.log` | runs as soon as possible after start-up |
 | Linux / other | prints a `crontab` line to add yourself (`crontab -e`) | skipped; desktop notifications usually do not show from cron. Read `logs/cron.log` and `output/latest_ozet.md` |
 
+### Reducing load on Google
+
+If Google starts showing many robot-check pages, three optional settings cut the
+number of requests. `python main.py --dry-run` shows their effect.
+
+- **`alternate_dates: true`.** The dates are split into two halves, A and B: every
+  other day, counted from the first outbound date. Each run scans the half that was
+  scanned longest ago, which halves the requests. Reports use the latest price of every
+  (from, to, date) query: today's half plus the other half from the previous run. The
+  CSVs gain a `fiyat yaşı (gün)` column (price age in days, usually 0 or 1). The
+  day-over-day change compares each price with the previous scan of the same half.
+- **`skip_empty`.** A query whose last `after` results (errors not counted) had no
+  flights is skipped. It is tried again `retry_days` after its last attempt, in case
+  a route was added. Every query's result is stored in the `queries` table for this.
+- **`bot_breaker`.** If one stretch of a scan gets more than `max_pages` robot-check
+  pages, the scan pauses for `pause_minutes`, then continues where it stopped. At the
+  `max_stops`-th stop it gives up, writes the report from the data it has and says so
+  in the warnings.
+
+A longer `delay_seconds` (e.g. `{min: 6, max: 12}`) also helps.
+
 Notifications use `osascript` on macOS, a PowerShell toast on Windows and
 `notify-send` on Linux; if none is available the message is printed to the terminal
 or log. The Windows scheduler and notification code has not been tested on a real
@@ -344,7 +368,8 @@ The tests cover:
 - the setup wizard's input checks;
 - the HTML report, built end to end from the sample data;
 - Telegram settings and sending (with a fake connection);
-- night counting, pairing, penalties and route labels;
+- night counting, pairing, penalties, extra flights and route labels;
+- alternate-date planning, empty-query skipping, latest-price merging and the bot breaker;
 - multiple home airports;
 - the database migration.
 
@@ -436,7 +461,14 @@ dönüş dahil): ceza yoktur ve uyum sütunu gizlenir. Doluysa listede olmayan �
 sayılır. İndiğin bölgeden dönüşe `orta` verirsen ceza alır, `kaçın` verirsen elenir.
 Rota etiketleri (`route_labels`) de isteğe bağlı; boşsa rota sütunu gizlenir. `land` / `ret` bir grup
 ya da grup listesi olabilir. Gezinin içinde ek bir uçuş gerektiren gruplar için `ek_ucus` (ör. `{ES: 25}`):
-tutar, o gruba inen ya da oradan dönen her kombinasyona bir kez eklenir ve "ek uçuş" sütununda görünür. Birden fazla kalkış havalimanı
+tutar her bacakta ayrı sayılır (o gruba iniş bir, oradan dönüş bir kez daha) ve "ek uçuş" sütununda görünür;
+tek bacak tablolarında "ek uçuş dahil" sütunu olur ve sıralama ona göre yapılır.
+
+**Google'a yükü azaltma (isteğe bağlı):** `alternate_dates: true` tarihleri gün aşırı iki yarıya
+böler, her gün birini tarar; rapor her sorgunun en son taranan fiyatını kullanır, CSV'de
+"fiyat yaşı (gün)" sütunu çıkar. `skip_empty` son sonuçları hep "uçuş yok" olan sorguları atlar
+(haftada bir yeniden dener). `bot_breaker` çok sayıda robot sayfası gelince taramaya ara verir.
+Etkisini `python main.py --dry-run` gösterir. Birden fazla kalkış havalimanı
 (`origins: [IST, SAW]`) desteklenir. Tam liste yukarıdaki *Configuration* tablosunda.
 Örnekler `examples/` klasöründe.
 

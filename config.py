@@ -31,6 +31,9 @@ DEFAULTS = {
     "delay_seconds": {"min": 2, "max": 5},
     "max_consecutive_errors": 5,
     "bot_wait_seconds": [15, 30, 60],
+    "alternate_dates": False,
+    "skip_empty": None,
+    "bot_breaker": None,
     "include_bags": False,
     "morning_arrival_before": "12:00",
     "late_departure_after": "14:00",
@@ -57,6 +60,8 @@ KESIF_KEYS = {"outbound_dates", "return_dates", "min_saving", "airports", "alt_o
 KESIF_AIRPORT_KEYS = {"name", "compare", "transfer_hours", "transfer"}
 ALT_ORIGIN_KEYS = {"code", "name", "airports", "access_cost", "access_label"}
 TELEGRAM_KEYS = {"bot_token", "chat_id"}
+SKIP_EMPTY_DEFAULTS = {"after": 2, "retry_days": 7}
+BOT_BREAKER_DEFAULTS = {"max_pages": 20, "pause_minutes": 120, "max_stops": 3}
 
 
 class ConfigError(Exception):
@@ -240,6 +245,12 @@ def normalize(raw):
             errors.append(f"route_labels: land_airport '{r['land_airport']}' airports içinde yok")
     cfg["route_labels"] = labels
 
+    # Google yükünü azaltma (isteğe bağlı): dönüşümlü tarama, boş sorgu atlama, devre kesici
+    if not isinstance(cfg["alternate_dates"], bool):
+        errors.append("alternate_dates: true ya da false olmalı")
+    cfg["skip_empty"] = _int_block(cfg["skip_empty"], "skip_empty", SKIP_EMPTY_DEFAULTS, errors)
+    cfg["bot_breaker"] = _int_block(cfg["bot_breaker"], "bot_breaker", BOT_BREAKER_DEFAULTS, errors)
+
     # Mini tarama (test) — verilmezse ilk 2 havalimanı ve ilk 2'şer tarih
     if cfg["mini_scan"] is not None:
         extra = set(cfg["mini_scan"]) - MINI_KEYS
@@ -256,6 +267,30 @@ def normalize(raw):
     if errors:
         raise ConfigError("\n".join(errors))
     return cfg
+
+
+def _int_block(v, name, defaults, errors):
+    """İsteğe bağlı sayı bloğu: boş / false = kapalı, true = varsayılanlar, sözlük = varsayılanların üstüne."""
+    if v is None or v is False:
+        return None
+    if v is True:
+        return dict(defaults)
+    if not isinstance(v, dict):
+        errors.append(f"{name}: true / false ya da {{{', '.join(defaults)}}} olmalı")
+        return None
+    extra = set(v) - set(defaults)
+    if extra:
+        errors.append(f"{name}: bilinmeyen alan(lar) {', '.join(sorted(extra))} "
+                      f"(kullanılabilir: {', '.join(defaults)})")
+    out = {}
+    for k, d in defaults.items():
+        try:
+            out[k] = int(v.get(k, d))
+            if out[k] < 1:
+                raise ValueError
+        except (TypeError, ValueError):
+            errors.append(f"{name}.{k}: '{v.get(k)}' 1 ya da daha büyük bir tam sayı olmalı")
+    return out
 
 
 def _days(start, end):

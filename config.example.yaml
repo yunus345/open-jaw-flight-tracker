@@ -49,6 +49,11 @@ language: en-GB               # Google Flights interface language used for the r
 delay_seconds: {min: 2, max: 5}     # random pause between requests
 max_consecutive_errors: 5           # stop the scan (and notify) after this many errors in a row
 bot_wait_seconds: [15, 30, 60]      # waits before retrying after a robot-check page, escalating
+
+# Optional: ask Google less often (see README -> Reducing load on Google).
+# alternate_dates: true             # scan every other date each day (A / B halves); reports use the latest price
+# skip_empty: {after: 2, retry_days: 7}   # skip queries whose last 2 results had no flights; retry weekly
+# bot_breaker: {max_pages: 20, pause_minutes: 120, max_stops: 3}   # pause after too many robot pages
 include_bags: false                 # true: also query "1 carry-on bag" fares (doubles the requests)
 
 # ── Flight times ──────────────────────────────────────────────────────────────
@@ -75,8 +80,9 @@ medium_penalty: 25                  # added to the ranking score of "medium" pai
 # ── Extra flight (optional) ───────────────────────────────────────────────────
 # Group -> cost of one more flight you must take during the trip when you land in
 # or fly home from that group (e.g. a city with no train to the rest of the route).
-# Added once to every combination that lands in OR returns from the group (once even
-# if both), and shown as the "ek uçuş" (extra flight) column. Leave it out to hide it.
+# Counted per leg: landing in the group adds it once, flying home from it once more
+# (both = twice). Shown as the "ek uçuş" (extra flight) column and included in the
+# one-leg tables ("ek uçuş dahil"). Leave it out to hide it.
 # ek_ucus: {BCN: 30}
 
 # ── Route labels (optional) ───────────────────────────────────────────────────

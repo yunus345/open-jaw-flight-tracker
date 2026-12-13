@@ -17,17 +17,19 @@ CUR2 = None         # ikinci para birimi etiketi (ör. "TL"); None = gösterilme
 SHOW_ROUTE = False  # rota etiketleri tanımlı mı (route_labels)
 SHOW_FIT = False    # uyum matrisi tanımlı mı (compat)
 SHOW_EXTRA = False  # ek uçuş tanımlı mı (ek_ucus)
+SHOW_AGE = False    # dönüşümlü tarama: CSV'de fiyatın kaç günlük olduğu
 SHOW_ORIGIN = False  # birden fazla kalkış havalimanı var mı
 TRAVELERS = 1
 
 
 def setup(cfg):
-    global SYM, CUR2, SHOW_ROUTE, SHOW_FIT, SHOW_EXTRA, SHOW_ORIGIN, TRAVELERS
+    global SYM, CUR2, SHOW_ROUTE, SHOW_FIT, SHOW_EXTRA, SHOW_AGE, SHOW_ORIGIN, TRAVELERS
     SYM = SYMBOLS.get(cfg["currency"], cfg["currency"])
     CUR2 = cfg["second_currency"]["label"] if cfg["second_currency"] else None
     SHOW_ROUTE = bool(cfg["route_labels"])
     SHOW_FIT = bool(cfg["compat"])
     SHOW_EXTRA = bool(cfg["ek_ucus"])
+    SHOW_AGE = cfg["alternate_dates"]
     SHOW_ORIGIN = len(cfg["origins"]) > 1
     TRAVELERS = cfg["travelers"]
 
@@ -262,14 +264,17 @@ def print_calendar(dates, rows):
 
 
 def print_group_cheapest(rows):
+    """rows: [(grup, uçuş, transfer, maliyet)]; ek uçuş tanımlıysa 'ek uçuş dahil' (= maliyet) sütunu."""
     w = land_w()
-    print("\nHER İNİŞ GRUBU İÇİN EN UCUZ GİDİŞ (fiyat + transfer)")
+    extra_head = f"  {'ek uçuş dahil' + SYM:>14}" if SHOW_EXTRA else ""
+    print(f"\nHER İNİŞ GRUBU İÇİN EN UCUZ GİDİŞ (fiyat + transfer{' + ek uçuş' if SHOW_EXTRA else ''})")
     print(f"  {'grup':4}  {'iniş':{w}}  {'tarih':10}  {'saat':13}  {'havayolu':24}  {'akt.':7}  "
-          f"{'fiyat' + SYM:>6}  {'transf' + SYM:>7}  {'süre':6}  not")
-    for g, o, cost in rows:
+          f"{'fiyat' + SYM:>6}  {'transf' + SYM:>7}{extra_head}  {'süre':6}  not")
+    for g, o, transfer, cost in rows:
         note = ", ".join(out_notes(o))
+        extra = f"  {amt(cost):>14}" if SHOW_EXTRA else ""
         print(f"  {g:4}  {land(o):{w}}  {tr_date(o['date']):10}  {times(o):13}  {cut(o['airline'], 24):24}  "
-              f"{cut(via(o), 7):7}  {amt(o['price']):>6}  {amt(cost - o['price']):>7}  {hours(o['duration_min']):6}  {note}")
+              f"{cut(via(o), 7):7}  {amt(o['price']):>6}  {amt(transfer):>7}{extra}  {hours(o['duration_min']):6}  {note}")
 
 
 # Gidişe ait notlar başlık satırında zaten var; dönüş satırlarında tekrar etme
@@ -277,9 +282,12 @@ OUT_ONLY = {"sabah iniş", "gidiş uzun"}
 
 
 def print_if_you_take(blocks, rate2):
-    print("\n\"BU GİDİŞİ ALIRSAN\" — en ucuz 5 gidiş (fiyat + transfer) ve şu an uyan en iyi 3 dönüş")
-    for k, (o, combos) in enumerate(blocks, 1):
+    """blocks: [(gidiş, gidiş maliyeti, kombinasyonlar)]; ek uçuş tanımlıysa bilet fiyatının yanında 'ek uçuş dahil'."""
+    cost_txt = "fiyat + transfer + ek uçuş" if SHOW_EXTRA else "fiyat + transfer"
+    print(f"\n\"BU GİDİŞİ ALIRSAN\" — en ucuz 5 gidiş ({cost_txt}) ve şu an uyan en iyi 3 dönüş")
+    for k, (o, cost, combos) in enumerate(blocks, 1):
         print(f"\n  {k}) GİDİŞ {land(o)} {tr_date(o['date'])} {times(o)}  {o['airline']} ({via(o)})  {amt(o['price'])} {SYM}"
+              + (f"  (ek uçuş dahil {amt(cost)} {SYM})" if SHOW_EXTRA else "")
               + ("  [sabah iniş]" if o["morning"] else "") + ("  [uzun]" if o["long"] else ""))
         for c in combos:
             r = c["ret"]
@@ -310,12 +318,14 @@ def _csv_full_header():
     ]
     if CUR2:
         h += [f"toplam_{CUR2.lower()}", "kur"]
-    return h + [f"dünden fark {SYM}"]
+    return h + ["fiyat yaşı (gün)", f"dünden fark {SYM}"]
 
 
 def _csv_hidden():
-    """Rota etiketi / uyum matrisi / ek uçuş tanımlı değilse o sütunlar CSV'de de yok."""
+    """Rota etiketi / uyum matrisi / ek uçuş / dönüşümlü tarama yoksa o sütunlar CSV'de de yok."""
     hidden = set()
+    if not SHOW_AGE:
+        hidden.add("fiyat yaşı (gün)")
     if not SHOW_EXTRA:
         hidden.add(f"ek uçuş {SYM}")
     if not SHOW_ROUTE:
@@ -355,6 +365,7 @@ def write_csv(path, combos, rate2):
             ]
             if CUR2:
                 row += [to_cur2(c["total"], rate2) if rate2 else "", num(rate2, 4)]
+            row.append(c["age"])
             row.append(num(c["diff"]) if diff not in ("", "yeni") else diff)
             w.writerow([v for h, v in zip(full, row) if h not in hidden])
 

@@ -1,4 +1,4 @@
-"""SQLite: fiyat geçmişi (quotes) ve günlük kur önbelleği (fx)."""
+"""SQLite: fiyat geçmişi (quotes), sorgu sonuçları (queries) ve günlük kur önbelleği (fx)."""
 
 import json
 import sqlite3
@@ -32,6 +32,14 @@ CREATE TABLE IF NOT EXISTS quotes (
     via           TEXT      -- aktarma havalimanları, "/" ile
 );
 CREATE INDEX IF NOT EXISTS ix_quotes_scan ON quotes(scanned_at);
+CREATE TABLE IF NOT EXISTS queries (  -- her baz sorgunun sonucu (boş sorgu atlama, dönüşümlü tarama)
+    scanned_at TEXT,
+    origin     TEXT,
+    dest       TEXT,
+    date       TEXT,
+    results    INTEGER   -- dönen uçuş sayısı (0 = uçuş yok); istek hata verdiyse NULL
+);
+CREATE INDEX IF NOT EXISTS ix_queries_route ON queries(origin, dest, date);
 DROP TABLE IF EXISTS fx_rates;  -- eski kur önbelleği (yerine fx)
 CREATE TABLE IF NOT EXISTS fx (
     day      TEXT,   -- kurun çekildiği gün
@@ -66,6 +74,12 @@ def insert_quotes(conn, scanned_at, origin, dest, day, carry_on_bags, flights, f
             f["airline"], f["dep_time"], f["arr_time"], f["duration_min"], f["stops"], f["via"],
         ))
     conn.executemany("INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+    conn.commit()
+
+
+def insert_query(conn, scanned_at, origin, dest, day, results):
+    """Sorgu sonucu: uçuş sayısı (0 = uçuş yok) ya da hata için None."""
+    conn.execute("INSERT INTO queries VALUES (?,?,?,?,?)", (scanned_at, origin, dest, day, results))
     conn.commit()
 
 

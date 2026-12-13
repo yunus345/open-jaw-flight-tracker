@@ -76,6 +76,18 @@ class NormalizeTest(unittest.TestCase):
         self.assertIn("ek_ucus.ES", msg)
         self.assertIn("ek_ucus.PT", msg)
 
+    def test_yuk_azaltma_ayarlari(self):
+        cfg = config.normalize(dict(MINIMAL))
+        self.assertEqual((cfg["alternate_dates"], cfg["skip_empty"], cfg["bot_breaker"]), (False, None, None))
+        cfg = config.normalize({**MINIMAL, "alternate_dates": True, "skip_empty": True,
+                                "bot_breaker": {"max_pages": 10}})
+        self.assertEqual(cfg["skip_empty"], {"after": 2, "retry_days": 7})
+        self.assertEqual(cfg["bot_breaker"], {"max_pages": 10, "pause_minutes": 120, "max_stops": 3})
+        msg = errors_of({**MINIMAL, "alternate_dates": "evet", "skip_empty": {"after": 0, "gun": 3}})
+        self.assertIn("alternate_dates", msg)
+        self.assertIn("skip_empty.after", msg)
+        self.assertIn("gun", msg)
+
     def test_ikinci_para_birimi_kisa_yazim(self):
         cfg = config.normalize({**MINIMAL, "second_currency": "TRY"})
         self.assertEqual(cfg["second_currency"], {"code": "TRY", "label": "TRY"})

@@ -8,6 +8,9 @@ Her uçuşta "home" = kalkış havalimanı tarafı (gidişte kalkılan, dönüş
 from collections import Counter
 from datetime import date, timedelta
 
+# Dönüşümlü taramada bir fiyat en fazla bu kadar günlükse kullanılır (normalde 0 ya da 1)
+MAX_PRICE_AGE_DAYS = 3
+
 
 def day_offset(hhmm):
     """'12:40+1' -> 1 (ertesi gün), '08:35' -> 0."""
@@ -55,6 +58,35 @@ def load_quotes(conn, scanned_at):
         (scanned_at,),
     ).fetchall()
     return [dict(zip(keys, r)) for r in rows]
+
+
+def load_latest_quotes(conn, scanned_at, jobs, max_age_days=MAX_PRICE_AGE_DAYS):
+    """Dönüşümlü tarama için: her planlı (kalkış, varış, tarih) sorgusunun scanned_at'e kadarki
+    en son başarılı taramasındaki teklifler. En son sonuç "uçuş yok" ise o sorgudan teklif gelmez.
+
+    Her teklife "age" eklenir: rapor taramasının günü − teklifin tarandığı gün (0 = bugün, 1 = dün).
+    max_age_days'ten eski fiyatlar kullanılmaz.
+    """
+    day0 = date.fromisoformat(scanned_at[:10])
+    oldest = (day0 - timedelta(days=max_age_days)).isoformat()
+    last = {}
+    for o, d, day, s in conn.execute(
+            """SELECT origin, dest, date, MAX(scanned_at) FROM (
+                   SELECT origin, dest, date, scanned_at FROM queries WHERE results IS NOT NULL
+                   UNION ALL
+                   SELECT origin, dest, date, scanned_at FROM quotes WHERE carry_on_bags = 0)
+               WHERE scanned_at <= ? AND scanned_at >= ? GROUP BY origin, dest, date""",
+            (scanned_at, oldest)):
+        last[(o, d, day)] = s
+    planned = set(jobs)
+    quotes = []
+    for scan in sorted(set(last.values())):
+        age = (day0 - date.fromisoformat(scan[:10])).days
+        for q in load_quotes(conn, scan):
+            key = (q["origin"], q["dest"], q["date"])
+            if key in planned and last.get(key) == scan:
+                quotes.append(dict(q, age=age))
+    return quotes
 
 
 def flag_flights(quotes, cfg, outbound):
@@ -122,9 +154,15 @@ def leg_transfer(cfg, f):
     return cfg["airports"][f["airport"]]["transfer"] + cfg["origin_transfer"].get(f["home"], 0)
 
 
-def extra_flight(cfg, land_group, ret_group):
-    """Ek uçuş (ek_ucus): iniş ya da dönüş grubu listedeyse tutarı. İki taraf aynı gruptaysa bir kez."""
-    return sum(cfg["ek_ucus"].get(g, 0) for g in {land_group, ret_group})
+def leg_extra(cfg, f):
+    """Ek uçuş (ek_ucus): uçuşun gezi tarafındaki grup listedeyse tutarı. Her bacak ayrı sayılır:
+    aynı gruba inip oradan dönmek iki ek uçuş (ör. BCN -> Paris ve Paris -> BCN)."""
+    return cfg["ek_ucus"].get(cfg["airports"][f["airport"]]["group"], 0)
+
+
+def leg_cost(cfg, f):
+    """Tek bacağın gezi maliyeti: bilet + transfer + (varsa) ek uçuş."""
+    return f["price"] + leg_transfer(cfg, f) + leg_extra(cfg, f)
 
 
 def fit_of(cfg, land_group, ret_group):
@@ -168,7 +206,7 @@ def build_combos(outs, rets, cfg):
             if fit == "kaçın":
                 continue
             transfer = leg_transfer(cfg, o) + leg_transfer(cfg, r)
-            extra = extra_flight(cfg, lg, rg)
+            extra = leg_extra(cfg, o) + leg_extra(cfg, r)
             total = o["price"] + r["price"] + transfer + extra
             rule = route_label(cfg, lg, rg, o["airport"]) if labels else None
 
@@ -198,6 +236,7 @@ def build_combos(outs, rets, cfg):
                 "total": total,
                 "score": total + (penalty if fit == "orta" else 0),
                 "notes": notes,
+                "age": max(o.get("age", 0), r.get("age", 0)),  # fiyatın kaç günlük olduğu (dönüşümlü tarama)
             })
     combos.sort(key=lambda c: (c["score"], c["total"]))
     return combos
@@ -250,9 +289,15 @@ def outbound_calendar(quotes, cfg, jobs):
     return dates, rows
 
 
-def combos_for_scan(conn, cfg, scanned_at):
-    """Bir taramanın teklifleri, aday gidiş/dönüşleri ve sıralı kombinasyonları."""
-    quotes = load_quotes(conn, scanned_at)
+def combos_for_scan(conn, cfg, scanned_at, jobs=None):
+    """Bir taramanın teklifleri, aday gidiş/dönüşleri ve sıralı kombinasyonları.
+
+    Dönüşümlü taramada (alternate_dates) her sorgu için en son taranan fiyat kullanılır; jobs = tüm plan.
+    """
+    if cfg["alternate_dates"]:
+        quotes = load_latest_quotes(conn, scanned_at, jobs)
+    else:
+        quotes = load_quotes(conn, scanned_at)
     outs = pick_candidates(quotes, cfg, outbound=True)
     rets = pick_candidates(quotes, cfg, outbound=False)
     return quotes, outs, rets, build_combos(outs, rets, cfg)
@@ -300,25 +345,32 @@ def best_per_route(combos, cfg):
 
 
 def cheapest_out_per_group(outs, cfg):
-    """Her iniş grubu için en ucuz gidiş (fiyat + transfer). Gruplar config'deki ilk görünme sırasında."""
+    """Her iniş grubu için en ucuz gidiş: [(grup, uçuş, transfer, maliyet)], maliyet = bilet + transfer
+    + ek uçuş. Gruplar config'deki ilk görünme sırasında; ek_ucus tanımlıysa maliyete göre sıralı."""
     ap = cfg["airports"]
     best = {}
     for o in outs:
         g = ap[o["airport"]]["group"]
-        cost = o["price"] + leg_transfer(cfg, o)
+        cost = leg_cost(cfg, o)
         if g not in best or cost < best[g][1]:
             best[g] = (o, cost)
     order = list(dict.fromkeys(a["group"] for a in ap.values()))
-    return [(g, *best[g]) for g in order if g in best]
+    rows = [(g, best[g][0], leg_transfer(cfg, best[g][0]), best[g][1]) for g in order if g in best]
+    if cfg["ek_ucus"]:
+        rows.sort(key=lambda row: row[3])
+    return rows
 
 
 def if_you_take(combos, cfg, n_out=5, n_ret=3):
-    """En ucuz n_out gidiş (fiyat + transfer) ve her birine uyan en iyi n_ret dönüş."""
+    """En ucuz n_out gidiş (bilet + transfer + ek uçuş) ve her birine uyan en iyi n_ret dönüş.
+
+    Dönüş: [(gidiş, gidiş maliyeti, [kombinasyon, ...])]
+    """
     by_out = {}
     for c in combos:  # combos zaten puana göre sıralı
         by_out.setdefault(id(c["out"]), []).append(c)
     outs = sorted(
         (lst[0]["out"] for lst in by_out.values()),
-        key=lambda o: (o["price"] + leg_transfer(cfg, o), o["duration_min"]),
+        key=lambda o: (leg_cost(cfg, o), o["duration_min"]),
     )
-    return [(o, by_out[id(o)][:n_ret]) for o in outs[:n_out]]
+    return [(o, leg_cost(cfg, o), by_out[id(o)][:n_ret]) for o in outs[:n_out]]

@@ -1,9 +1,11 @@
 """combine.py birim testleri. Çalıştır: .venv/bin/python -m unittest discover -s tests -v"""
 
+import sqlite3
 import unittest
 
 import combine
 import config
+import db
 import report
 
 
@@ -25,7 +27,7 @@ class ActualNightsTest(unittest.TestCase):
 
 def _flight(airport, day, dep, arr, price, midnight=False, home="ADB"):
     return {"airport": airport, "home": home, "date": day, "dep_time": dep, "arr_time": arr, "price": price,
-            "morning": False, "late": False, "midnight": midnight, "long": False}
+            "morning": False, "late": False, "midnight": midnight, "long": False, "duration_min": 180}
 
 
 def make_cfg(**over):
@@ -99,7 +101,7 @@ class BuildCombosTest(unittest.TestCase):
 
 
 class ExtraFlightTest(unittest.TestCase):
-    """ek_ucus: iniş VEYA dönüş grubu listede olan kombinasyona tutar bir kez eklenir."""
+    """ek_ucus: her bacak ayrı: ES'ye iniş bir, ES'den dönüş bir ek uçuş (ES→ES iki)."""
     CFG = make_cfg(
         airports={"DUS": {"group": "DE", "transfer": 5}, "AMS": {"group": "NL", "transfer": 6},
                   "BCN": {"group": "ES", "transfer": 7}},
@@ -113,8 +115,8 @@ class ExtraFlightTest(unittest.TestCase):
         (c,) = combine.build_combos([out], [r], self.CFG)
         return c
 
-    def test_es_inis_ya_da_donus_bir_kez(self):
-        for land, ret, extra in [("BCN", "DUS", 25), ("AMS", "BCN", 25), ("BCN", "BCN", 25), ("DUS", "AMS", 0)]:
+    def test_her_bacak_ayri_sayilir(self):
+        for land, ret, extra in [("BCN", "DUS", 25), ("AMS", "BCN", 25), ("BCN", "BCN", 50), ("DUS", "AMS", 0)]:
             c = self.combo(land, ret)
             transfer = self.CFG["airports"][land]["transfer"] + self.CFG["airports"][ret]["transfer"]
             self.assertEqual(c["extra"], extra, (land, ret))
@@ -128,6 +130,21 @@ class ExtraFlightTest(unittest.TestCase):
         self.assertEqual(routes["H"], "ES→DE/NL")
         self.assertEqual(routes["I"], "DE/NL→ES")
 
+    def test_tek_bacak_tablolari_ek_ucus_dahil_siralanir(self):
+        bcn = _flight("BCN", "2027-01-24", "07:00", "10:00", 40)    # 40 + 7 + 25 = 72
+        ams = _flight("AMS", "2027-01-24", "07:00", "10:00", 60)    # 60 + 6 = 66
+        dus = _flight("DUS", "2027-01-24", "07:00", "10:00", 70)    # 70 + 5 = 75
+        rows = combine.cheapest_out_per_group([bcn, ams, dus], self.CFG)
+        self.assertEqual([(g, t, cost) for g, _, t, cost in rows], [("NL", 6, 66), ("ES", 7, 72), ("DE", 5, 75)])
+        ret = _flight("DUS", "2027-02-03", "16:00", "18:00", 60)
+        blocks = combine.if_you_take(combine.build_combos([bcn, ams, dus], [ret], self.CFG), self.CFG)
+        self.assertEqual([(o["airport"], cost) for o, cost, _ in blocks], [("AMS", 66), ("BCN", 72), ("DUS", 75)])
+
+    def test_ek_ucus_yoksa_grup_sirasi_degismez(self):
+        ams = _flight("AMS", "2027-01-24", "07:00", "10:00", 60)
+        dus = _flight("DUS", "2027-01-24", "07:00", "10:00", 10)
+        self.assertEqual([g for g, *_ in combine.cheapest_out_per_group([ams, dus], CFG)], ["DE", "NL"])
+
     def test_sutun_sadece_ek_ucus_varsa(self):
         try:
             report.setup(self.CFG)
@@ -138,6 +155,35 @@ class ExtraFlightTest(unittest.TestCase):
             self.assertNotIn("extra", [k for k, *_ in report.cols()])
         finally:
             report.setup(CFG)
+
+
+class LatestQuotesTest(unittest.TestCase):
+    """Dönüşümlü tarama: her sorgu için en son taranan fiyat ve yaşı."""
+
+    def setUp(self):
+        self.conn = db.connect(":memory:")
+        f = {"price": 50, "currency": "EUR", "airline": "X", "dep_time": "07:00", "arr_time": "10:00",
+             "duration_min": 180, "stops": 0, "via": ""}
+        d1, d2 = "2026-12-14T09:00:00", "2026-12-15T09:00:00"
+        for day in ("2027-01-22", "2027-01-23"):                 # 1. gün: iki tarih de
+            db.insert_quotes(self.conn, d1, "ADB", "AMS", day, 0, [f], 1.0)
+            db.insert_query(self.conn, d1, "ADB", "AMS", day, 1)
+        db.insert_quotes(self.conn, d2, "ADB", "AMS", "2027-01-22", 0, [dict(f, price=40)], 1.0)  # 2. gün: yarısı
+        db.insert_query(self.conn, d2, "ADB", "AMS", "2027-01-22", 1)
+        db.insert_quotes(self.conn, d1, "ADB", "DUS", "2027-01-22", 0, [f], 1.0)
+        db.insert_query(self.conn, d2, "ADB", "DUS", "2027-01-22", 0)      # artık uçuş yok
+        self.d2 = d2
+
+    def test_en_son_fiyat_ve_yas(self):
+        jobs = [("ADB", "AMS", "2027-01-22"), ("ADB", "AMS", "2027-01-23"), ("ADB", "DUS", "2027-01-22")]
+        got = {(q["dest"], q["date"]): (q["price"], q["age"])
+               for q in combine.load_latest_quotes(self.conn, self.d2, jobs)}
+        self.assertEqual(got, {("AMS", "2027-01-22"): (40, 0), ("AMS", "2027-01-23"): (50, 1)})
+
+    def test_plan_disi_ve_eski_fiyat_kullanilmaz(self):
+        jobs = [("ADB", "AMS", "2027-01-23")]
+        self.assertEqual(len(combine.load_latest_quotes(self.conn, self.d2, jobs[:0])), 0)
+        self.assertEqual(len(combine.load_latest_quotes(self.conn, "2026-12-20T09:00:00", jobs)), 0)  # 6 günlük
 
 
 class MultiOriginTest(unittest.TestCase):

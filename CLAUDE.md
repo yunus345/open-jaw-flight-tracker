@@ -29,7 +29,7 @@ Sonuç terminal tabloları, CSV'ler, `output/latest_ozet.md` ve masaüstü bildi
 ```
 config.py        config.yaml okuma, doğrulama, varsayılanlar (bilinmeyen anahtar = hata)
 fetch.py         tek (kalkış, varış, tarih) sorgusu: HTML -> uçuş listesi
-db.py            SQLite şeması, kayıt, günlük kur önbelleği (frankfurter.dev / ECB)
+db.py            SQLite şeması, kayıt (quotes, queries), günlük kur önbelleği (frankfurter.dev / ECB)
 combine.py       aday uçuş seçimi, kombinasyon, uyum, rota etiketi, sıralama, dünden fark
 report.py        terminal tabloları, CSV'ler, latest_ozet.md, Telegram özeti, havayolu kapsamı
 report_html.py   output/rapor.html: tek dosya, dış bağımlılık yok (CSS/JS içinde; veri JSON olarak gömülü)
@@ -66,6 +66,13 @@ docs/rapor.png   README ekran görüntüsü (examples/demo.py çıktısı, headl
   robot sayfasında bekleme tarama içinde kademeli artar (`bot_wait_seconds`).
 - Art arda `max_consecutive_errors` hata -> tarama durur, `latest_ozet.md`'ye "TARAMA DURDU", bildirim.
 - Taramadan önce ağ beklenir (uykudan uyanış).
+- Her baz sorgunun sonucu `queries` tablosuna (uçuş sayısı; hata = NULL). Bunu kullanan isteğe bağlı ayarlar:
+  `alternate_dates` (tarihler gün aşırı A/B yarısı; en uzun süredir taranmayan yarı taranır),
+  `skip_empty` (son `after` sonucu "uçuş yok" olan sorgu atlanır, `retry_days` sonra yeniden denenir).
+- `bot_breaker`: bir bölümde robot sayfası `max_pages`'i geçerse `pause_minutes` ara (duvar saatiyle),
+  `max_stops`'uncu durdurmada bırakır; rapor eldeki verilerle, uyarıda yazar.
+- Dönüşümlü taramada rapor `combine.load_latest_quotes` ile her sorgunun en son taranan fiyatını kullanır
+  (`age` = kaç günlük; CSV'de "fiyat yaşı (gün)"). Dünden fark: önceki taramanın aynı birleşik verisiyle.
 
 **Saklama (`db.py`)**
 - `quotes(scanned_at, origin, dest, date, carry_on_bags, price, price_orig, currency_orig, fx_rate,
@@ -82,8 +89,9 @@ docs/rapor.png   README ekran görüntüsü (examples/demo.py çıktısı, headl
 - `compat` boşsa tüm çiftler eşit (uyum "", ceza yok); tabloda olmayan çift "iyi". `kaçın` elenir.
 - `route_labels` boşsa rota sütunu ve "rota başına en iyi" bölümü gizlenir. `land` / `ret` tek grup ya da
   liste olabilir; `config.normalize` ikisini de listeye çevirir.
-- `ek_ucus` (grup -> tutar): iniş VEYA dönüş grubu listede olan kombinasyona bir kez eklenir (iki taraf
-  aynı gruptaysa yine bir kez); `ek uçuş` sütunu. Boşsa sütun gizlenir.
+- `ek_ucus` (grup -> tutar): her bacak ayrı sayılır (`leg_extra`): gruba iniş bir, gruptan dönüş bir kez daha;
+  `ek uçuş` sütunu. Tek bacak tablolarında `leg_cost` = bilet + transfer + ek uçuş ("ek uçuş dahil").
+  Boşsa sütunlar gizlenir, sıra değişmez.
 - Birden fazla kalkış: `origin_transfer` her bacağa eklenir; `require_same_origin` ile aynı
   havalimanına dönüş zorunlu olur.
 - Dünden fark: anahtar (kalkış, iniş, gidiş tarihi, dönüş havalimanı, dönüş kalkışı, dönüş tarihi);
