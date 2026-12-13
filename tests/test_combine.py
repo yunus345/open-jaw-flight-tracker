@@ -98,6 +98,48 @@ class BuildCombosTest(unittest.TestCase):
         self.assertEqual(by_ret["AMS"]["route"], "diğer")
 
 
+class ExtraFlightTest(unittest.TestCase):
+    """ek_ucus: iniş VEYA dönüş grubu listede olan kombinasyona tutar bir kez eklenir."""
+    CFG = make_cfg(
+        airports={"DUS": {"group": "DE", "transfer": 5}, "AMS": {"group": "NL", "transfer": 6},
+                  "BCN": {"group": "ES", "transfer": 7}},
+        compat={}, ek_ucus={"ES": 25},
+        route_labels=[{"land": "ES", "ret": ["DE", "NL"], "label": "H"},
+                      {"land": ["DE", "NL"], "ret": "ES", "label": "I"}])
+
+    def combo(self, land, ret):
+        out = _flight(land, "2027-01-24", "07:00", "10:00", 50)
+        r = _flight(ret, "2027-02-03", "16:00", "18:00", 60)
+        (c,) = combine.build_combos([out], [r], self.CFG)
+        return c
+
+    def test_es_inis_ya_da_donus_bir_kez(self):
+        for land, ret, extra in [("BCN", "DUS", 25), ("AMS", "BCN", 25), ("BCN", "BCN", 25), ("DUS", "AMS", 0)]:
+            c = self.combo(land, ret)
+            transfer = self.CFG["airports"][land]["transfer"] + self.CFG["airports"][ret]["transfer"]
+            self.assertEqual(c["extra"], extra, (land, ret))
+            self.assertEqual(c["total"], 50 + 60 + transfer + extra, (land, ret))
+
+    def test_rota_etiketi_grup_listesi(self):
+        self.assertEqual(self.combo("BCN", "AMS")["route"], "H")
+        self.assertEqual(self.combo("DUS", "BCN")["route"], "I")
+        self.assertEqual(self.combo("BCN", "BCN")["route"], "diğer")
+        routes = {lb: desc for lb, desc, _ in combine.best_per_route([self.combo("BCN", "DUS")], self.CFG)}
+        self.assertEqual(routes["H"], "ES→DE/NL")
+        self.assertEqual(routes["I"], "DE/NL→ES")
+
+    def test_sutun_sadece_ek_ucus_varsa(self):
+        try:
+            report.setup(self.CFG)
+            self.assertIn("ek uçuş €", report.csv_header())
+            self.assertIn("extra", [k for k, *_ in report.cols()])
+            report.setup(CFG)
+            self.assertNotIn("ek uçuş €", report.csv_header())
+            self.assertNotIn("extra", [k for k, *_ in report.cols()])
+        finally:
+            report.setup(CFG)
+
+
 class MultiOriginTest(unittest.TestCase):
     CFG = make_cfg(origins=["ADB", "IST"], origin_transfer={"IST": 30})
 

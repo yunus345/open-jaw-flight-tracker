@@ -142,7 +142,7 @@ To produce it yourself without sending a single request to Google:
    lost if you change the ranking later.
 3. **combine** – for each (airport, day) keep the cheapest flight, plus the cheapest
    one with a better time (morning arrival / afternoon return). Pair them, keep pairs
-   within `trip_nights`, add transfers and penalties, sort. Returns from the airport
+   within `trip_nights`, add transfers, extra flights and penalties, sort. Returns from the airport
    you landed at are pairs like any other. Every price is the sum of two one-way
    tickets: the round-trip fare that full-service airlines sell as a single ticket is
    not queried (see [Limitations](#limitations-and-disclaimer)).
@@ -196,6 +196,7 @@ it. Unknown keys are rejected with a message, so typos do not go unnoticed.
 | `return_dates` | *required* | `{start, end}` |
 | `trip_nights` | *required* | `{min, max}`, compared with *actual* nights |
 | `origin_transfer` | `{}` | cost of reaching a home airport, added to each leg that uses it |
+| `ek_ucus` | `{}` | extra flight per group, e.g. `{ES: 25}` when reaching or leaving that group needs one more flight during the trip. Added once to every combination that lands in or flies home from the group (once even if both); shown as the `ek uçuş` (extra flight) column. Empty = no column |
 | `require_same_origin` | `false` | return to the airport you left from |
 | `currency` | `EUR` | currency requested from Google |
 | `second_currency` | none | `{code, label}`: also show totals in this currency (daily ECB rate) |
@@ -212,7 +213,7 @@ it. Unknown keys are rejected with a message, so typos do not go unnoticed.
 | `max_duration_hours` | none | longer flights are dropped |
 | `compat` | `{}` | route fit matrix, landing group → return group → `iyi`/`orta`/`kaçın` (or `good`/`medium`/`avoid`). Empty = all pairs equal, same-airport returns included, with no penalty. When set, unlisted pairs count as good, and a return from the group you landed in (e.g. `PT → PT`) can be penalised (`medium`) or dropped (`avoid`) |
 | `medium_penalty` | `25` | added to the ranking score (not the price) of `orta` pairs |
-| `route_labels` | `[]` | `{land, ret, label, land_airport?, require_morning_arrival?}`; empty = no route column |
+| `route_labels` | `[]` | `{land, ret, label, land_airport?, require_morning_arrival?}`; `land` / `ret` is a group or a list of groups; empty = no route column |
 | `top_n` | `15` | rows in the main table |
 | `top_max_per_pair` | `2` | max rows per (landing, return) airport pair in it |
 | `notify_threshold` | none | "price dropped" alert when the best total is below this |
@@ -433,7 +434,9 @@ fiyatlar kullanır ve sonucu `output/demo/` klasörüne yazar.
 Uyum matrisi (`compat`) isteğe bağlı. Boşsa tüm çiftler eşit sayılır (aynı havalimanına
 dönüş dahil): ceza yoktur ve uyum sütunu gizlenir. Doluysa listede olmayan çiftler "iyi"
 sayılır. İndiğin bölgeden dönüşe `orta` verirsen ceza alır, `kaçın` verirsen elenir.
-Rota etiketleri (`route_labels`) de isteğe bağlı; boşsa rota sütunu gizlenir. Birden fazla kalkış havalimanı
+Rota etiketleri (`route_labels`) de isteğe bağlı; boşsa rota sütunu gizlenir. `land` / `ret` bir grup
+ya da grup listesi olabilir. Gezinin içinde ek bir uçuş gerektiren gruplar için `ek_ucus` (ör. `{ES: 25}`):
+tutar, o gruba inen ya da oradan dönen her kombinasyona bir kez eklenir ve "ek uçuş" sütununda görünür. Birden fazla kalkış havalimanı
 (`origins: [IST, SAW]`) desteklenir. Tam liste yukarıdaki *Configuration* tablosunda.
 Örnekler `examples/` klasöründe.
 

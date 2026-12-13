@@ -7,7 +7,7 @@ kişisel kararlar) burada değil: varsa `CLAUDE.local.md` (git'e girmez) dosyas�
 
 Google Flights'tan tek yön fiyatları günde bir kez çeker, SQLite'a yazar ve
 **open-jaw** (bir şehre inip başka şehirden dönme) gidiş × dönüş kombinasyonlarını
-sıralar: `toplam = gidiş + dönüş + transfer`, sıralama puanı = toplam + (uyum "orta" ise ceza).
+sıralar: `toplam = gidiş + dönüş + transfer (+ ek uçuş)`, sıralama puanı = toplam + (uyum "orta" ise ceza).
 Sonuç terminal tabloları, CSV'ler, `output/latest_ozet.md` ve masaüstü bildirimi.
 
 ## Çalışma kuralları
@@ -80,7 +80,10 @@ docs/rapor.png   README ekran görüntüsü (examples/demo.py çıktısı, headl
 - Fiili gece = dönüşün etkin kalkış günü − gidişin varış günü. `midnight_departure_before`
   öncesi kalkan dönüş bir önceki güne sayılır. `trip_nights` filtresi fiili geceye göre.
 - `compat` boşsa tüm çiftler eşit (uyum "", ceza yok); tabloda olmayan çift "iyi". `kaçın` elenir.
-- `route_labels` boşsa rota sütunu ve "rota başına en iyi" bölümü gizlenir.
+- `route_labels` boşsa rota sütunu ve "rota başına en iyi" bölümü gizlenir. `land` / `ret` tek grup ya da
+  liste olabilir; `config.normalize` ikisini de listeye çevirir.
+- `ek_ucus` (grup -> tutar): iniş VEYA dönüş grubu listede olan kombinasyona bir kez eklenir (iki taraf
+  aynı gruptaysa yine bir kez); `ek uçuş` sütunu. Boşsa sütun gizlenir.
 - Birden fazla kalkış: `origin_transfer` her bacağa eklenir; `require_same_origin` ile aynı
   havalimanına dönüş zorunlu olur.
 - Dünden fark: anahtar (kalkış, iniş, gidiş tarihi, dönüş havalimanı, dönüş kalkışı, dönüş tarihi);

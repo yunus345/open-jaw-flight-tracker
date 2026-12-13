@@ -61,6 +61,21 @@ class NormalizeTest(unittest.TestCase):
         msg = errors_of({**MINIMAL, "route_labels": [{"land": "PT", "ret": "LIS", "label": "A"}]})
         self.assertIn("'PT'", msg)
 
+    def test_rota_etiketi_grup_listesi(self):
+        raw = {**MINIMAL, "airports": {"LIS": {"group": "PT"}, "MAD": {"group": "ES"}}}
+        cfg = config.normalize({**raw, "route_labels": [{"land": "PT", "ret": ["ES", "PT"], "label": "A"}]})
+        self.assertEqual((cfg["route_labels"][0]["land"], cfg["route_labels"][0]["ret"]), (["PT"], ["ES", "PT"]))
+        self.assertIn("'FR'", errors_of({**raw, "route_labels": [{"land": "PT", "ret": ["ES", "FR"], "label": "A"}]}))
+
+    def test_ek_ucus(self):
+        raw = {**MINIMAL, "airports": {"LIS": {"group": "PT"}, "MAD": {"group": "ES"}}}
+        self.assertEqual(config.normalize({**raw, "ek_ucus": {"ES": 25}})["ek_ucus"], {"ES": 25.0})
+        self.assertEqual(config.normalize(raw)["ek_ucus"], {})
+        msg = errors_of({**raw, "ek_ucus": {"FR": 10, "ES": -5, "PT": "çok"}})
+        self.assertIn("'FR' grubu airports içinde yok", msg)
+        self.assertIn("ek_ucus.ES", msg)
+        self.assertIn("ek_ucus.PT", msg)
+
     def test_ikinci_para_birimi_kisa_yazim(self):
         cfg = config.normalize({**MINIMAL, "second_currency": "TRY"})
         self.assertEqual(cfg["second_currency"], {"code": "TRY", "label": "TRY"})

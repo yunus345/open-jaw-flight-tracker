@@ -16,16 +16,18 @@ SYM = "€"           # ana para birimi simgesi
 CUR2 = None         # ikinci para birimi etiketi (ör. "TL"); None = gösterilmez
 SHOW_ROUTE = False  # rota etiketleri tanımlı mı (route_labels)
 SHOW_FIT = False    # uyum matrisi tanımlı mı (compat)
+SHOW_EXTRA = False  # ek uçuş tanımlı mı (ek_ucus)
 SHOW_ORIGIN = False  # birden fazla kalkış havalimanı var mı
 TRAVELERS = 1
 
 
 def setup(cfg):
-    global SYM, CUR2, SHOW_ROUTE, SHOW_FIT, SHOW_ORIGIN, TRAVELERS
+    global SYM, CUR2, SHOW_ROUTE, SHOW_FIT, SHOW_EXTRA, SHOW_ORIGIN, TRAVELERS
     SYM = SYMBOLS.get(cfg["currency"], cfg["currency"])
     CUR2 = cfg["second_currency"]["label"] if cfg["second_currency"] else None
     SHOW_ROUTE = bool(cfg["route_labels"])
     SHOW_FIT = bool(cfg["compat"])
+    SHOW_EXTRA = bool(cfg["ek_ucus"])
     SHOW_ORIGIN = len(cfg["origins"]) > 1
     TRAVELERS = cfg["travelers"]
 
@@ -36,7 +38,8 @@ def footer_notes():
     return [
         "Fiyatlar en ucuz tarife; kabin bagajı genelde dahil değil, havayolu sitesinden kontrol et.",
         many,
-        f"Transfer {SYM} tahmindir (config.yaml). Toplam = gidiş + dönüş + transfer"
+        f"Transfer {SYM}{' ve ek uçuş' if SHOW_EXTRA else ''} tahmindir (config.yaml). "
+        f"Toplam = gidiş + dönüş + transfer{' + ek uçuş' if SHOW_EXTRA else ''}"
         + ("; sıralama 'orta' uyuma ceza ekler." if SHOW_FIT else "."),
     ]
 
@@ -172,8 +175,11 @@ def cols():
         ("oair", "havayolu", 18, "<"), ("ovia", "akt.", 7, "<"), ("back", "dönüş", 8 if SHOW_ORIGIN else 5, "<"),
         ("rdate", "dönüş tarihi", 12, "<"), ("rtime", "dönüş saati", 13, "<"), ("rair", "havayolu", 18, "<"),
         ("rvia", "akt.", 7, "<"), ("nights", "gece", 14, "<"), ("oprice", f"gidiş{SYM}", 6, ">"),
-        ("rprice", f"dönüş{SYM}", 6, ">"), ("transfer", f"transf{SYM}", 7, ">"), ("total", f"toplam{SYM}", 7, ">"),
+        ("rprice", f"dönüş{SYM}", 6, ">"), ("transfer", f"transf{SYM}", 7, ">"),
     ]
+    if SHOW_EXTRA:
+        c.append(("extra", f"ek uçuş{SYM}", 8, ">"))
+    c.append(("total", f"toplam{SYM}", 7, ">"))
     if CUR2:
         c.append(("total2", f"toplam {CUR2}", 9, ">"))
     c.append(("diff", f"dünden{SYM}", 7, ">"))
@@ -205,8 +211,8 @@ def combo_values(i, c, rate2):
         "oair": cut(o["airline"], 18), "ovia": cut(via(o), 7), "back": back(r), "rdate": tr_date(r["date"]),
         "rtime": times(r), "rair": cut(r["airline"], 18), "rvia": cut(via(r), 7), "nights": nights_txt(c),
         "oprice": amt(o["price"]), "rprice": amt(r["price"]), "transfer": amt(c["transfer"]),
-        "total": amt(c["total"]), "total2": fmt2(c["total"], rate2), "diff": fmt_diff(c), "fit": c["fit"],
-        "notes": ", ".join(c["notes"]),
+        "extra": amt(c["extra"]), "total": amt(c["total"]), "total2": fmt2(c["total"], rate2), "diff": fmt_diff(c),
+        "fit": c["fit"], "notes": ", ".join(c["notes"]),
     }
 
 
@@ -300,7 +306,7 @@ def _csv_full_header():
         "sıra", "rota", "iniş", "gidiş tarihi", "gidiş kalkış", "gidiş varış", "gidiş havayolu", "gidiş aktarma",
         "gidiş süre dk", "dönüş şehri", "dönüş tarihi", "dönüş kalkış", "dönüş varış", "dönüş havayolu",
         "dönüş aktarma", "dönüş süre dk", "gece", "fiili gece", f"gidiş {SYM}", f"dönüş {SYM}", f"transfer {SYM}",
-        f"gerçek toplam {SYM}", "sıralama puanı", "uyum", "notlar",
+        f"ek uçuş {SYM}", f"gerçek toplam {SYM}", "sıralama puanı", "uyum", "notlar",
     ]
     if CUR2:
         h += [f"toplam_{CUR2.lower()}", "kur"]
@@ -308,8 +314,10 @@ def _csv_full_header():
 
 
 def _csv_hidden():
-    """Rota etiketi / uyum matrisi tanımlı değilse o sütunlar CSV'de de yok."""
+    """Rota etiketi / uyum matrisi / ek uçuş tanımlı değilse o sütunlar CSV'de de yok."""
     hidden = set()
+    if not SHOW_EXTRA:
+        hidden.add(f"ek uçuş {SYM}")
     if not SHOW_ROUTE:
         hidden.add("rota")
     if not SHOW_FIT:
@@ -343,7 +351,7 @@ def write_csv(path, combos, rate2):
                 i, c["route"], land(o), o["date"], o["dep_time"], o["arr_time"], o["airline"], via(o),
                 o["duration_min"], back(r), r["date"], r["dep_time"], r["arr_time"], r["airline"],
                 via(r), r["duration_min"], c["nights"], c["actual_nights"], num(o["price"]), num(r["price"]),
-                num(c["transfer"]), num(c["total"]), num(c["score"]), c["fit"], ", ".join(c["notes"]),
+                num(c["transfer"]), num(c["extra"]), num(c["total"]), num(c["score"]), c["fit"], ", ".join(c["notes"]),
             ]
             if CUR2:
                 row += [to_cur2(c["total"], rate2) if rate2 else "", num(rate2, 4)]

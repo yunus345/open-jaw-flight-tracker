@@ -134,8 +134,10 @@ def _columns():
         ("rair", "havayolu", "text", False), ("rvia", "aktarma", "text", False),
         ("nights", "gece", "num", False), ("oprice", f"gidiş {R.SYM}", "num", False),
         ("rprice", f"dönüş {R.SYM}", "num", False), ("transfer", f"transfer {R.SYM}", "num", False),
-        ("total", f"toplam {R.SYM}", "num", False),
     ]
+    if R.SHOW_EXTRA:
+        c.append(("extra", f"ek uçuş {R.SYM}", "num", False))
+    c.append(("total", f"toplam {R.SYM}", "num", False))
     if R.CUR2:
         c.append(("total2", f"toplam {R.CUR2}", "num", False))
     c.append(("diff", f"dünden {R.SYM}", "num", False))
@@ -155,7 +157,7 @@ def _cells(rank, c, rate2):
         "back": R.back(r), "rdate": [r["date"], R.tr_date(r["date"]).strip()], "rtime": R.times(r),
         "rair": r["airline"], "rvia": R.via(r),
         "nights": [c["actual_nights"], R.nights_txt(c)],
-        "oprice": o["price"], "rprice": r["price"], "transfer": c["transfer"], "total": c["total"],
+        "oprice": o["price"], "rprice": r["price"], "transfer": c["transfer"], "extra": c["extra"], "total": c["total"],
         "total2": R.to_cur2(c["total"], rate2),
         "diff": [None if diff in ("", None) else diff, R.fmt_diff(c)],
         "fit": c["fit"], "notes": ", ".join(c["notes"]),

@@ -122,6 +122,11 @@ def leg_transfer(cfg, f):
     return cfg["airports"][f["airport"]]["transfer"] + cfg["origin_transfer"].get(f["home"], 0)
 
 
+def extra_flight(cfg, land_group, ret_group):
+    """Ek uçuş (ek_ucus): iniş ya da dönüş grubu listedeyse tutarı. İki taraf aynı gruptaysa bir kez."""
+    return sum(cfg["ek_ucus"].get(g, 0) for g in {land_group, ret_group})
+
+
 def fit_of(cfg, land_group, ret_group):
     """Uyum: compat boşsa '' (tüm çiftler eşit), tabloda olmayan çift 'iyi'."""
     if not cfg["compat"]:
@@ -131,7 +136,7 @@ def fit_of(cfg, land_group, ret_group):
 
 def route_label(cfg, land_group, ret_group, land_airport):
     for r in cfg["route_labels"]:
-        if r["land"] != land_group or r["ret"] != ret_group:
+        if land_group not in r["land"] or ret_group not in r["ret"]:
             continue
         if r.get("land_airport") and r["land_airport"] != land_airport:
             continue
@@ -163,7 +168,8 @@ def build_combos(outs, rets, cfg):
             if fit == "kaçın":
                 continue
             transfer = leg_transfer(cfg, o) + leg_transfer(cfg, r)
-            total = o["price"] + r["price"] + transfer
+            extra = extra_flight(cfg, lg, rg)
+            total = o["price"] + r["price"] + transfer + extra
             rule = route_label(cfg, lg, rg, o["airport"]) if labels else None
 
             notes = []
@@ -188,6 +194,7 @@ def build_combos(outs, rets, cfg):
                 "fit": fit,
                 "route": (rule["label"] if rule else "diğer") if labels else "",
                 "transfer": transfer,
+                "extra": extra,
                 "total": total,
                 "score": total + (penalty if fit == "orta" else 0),
                 "notes": notes,
@@ -282,7 +289,7 @@ def best_per_route(combos, cfg):
         return []
     desc = {}
     for r in cfg["route_labels"]:
-        desc[r["label"]] = f"{r.get('land_airport', r['land'])}→{r['ret']}"
+        desc[r["label"]] = f"{r.get('land_airport') or '/'.join(r['land'])}→{'/'.join(r['ret'])}"
     best = {}
     for c in combos:  # combos puana göre sıralı
         late = any(n.endswith(" için geç") for n in c["notes"])

@@ -22,6 +22,7 @@ FIT_ALIASES = {"good": "iyi", "medium": "orta", "avoid": "kaçın"}  # İngilizc
 # outbound_dates, return_dates, trip_nights)
 DEFAULTS = {
     "origin_transfer": {},
+    "ek_ucus": {},
     "require_same_origin": False,
     "currency": "EUR",
     "second_currency": None,
@@ -165,6 +166,20 @@ def normalize(raw):
     if not airports:
         errors.append("airports: en az bir varış havalimanı gerekli")
     cfg["airports"] = airports
+    groups = {a["group"] for a in airports.values()}
+
+    # Ek uçuş (isteğe bağlı): grup -> tutar. O gruba inen ya da oradan dönen her kombinasyona bir kez eklenir.
+    ek_ucus = {}
+    for g, v in (cfg["ek_ucus"] or {}).items():
+        if str(g) not in groups:
+            errors.append(f"ek_ucus: '{g}' grubu airports içinde yok")
+        try:
+            ek_ucus[str(g)] = float(v)
+            if ek_ucus[str(g)] < 0:
+                raise ValueError
+        except (TypeError, ValueError):
+            errors.append(f"ek_ucus.{g}: '{v}' geçersiz (0 ya da pozitif bir tutar olmalı)")
+    cfg["ek_ucus"] = ek_ucus
 
     # Tarihler ve gece sayısı
     for key in ("outbound_dates", "return_dates"):
@@ -207,16 +222,18 @@ def normalize(raw):
             compat[str(lg)][str(rg)] = fit
     cfg["compat"] = compat
 
-    # Rota etiketleri (isteğe bağlı)
+    # Rota etiketleri (isteğe bağlı). land / ret: bir grup ya da grup listesi (içeride hep liste)
     labels = cfg["route_labels"] or []
-    groups = {a["group"] for a in airports.values()}
     for r in labels:
         extra = set(r) - ROUTE_LABEL_KEYS
         if extra or not {"land", "ret", "label"} <= set(r):
             errors.append(f"route_labels: {r} — land, ret ve label gerekli "
-                          f"(isteğe bağlı: land_airport, require_morning_arrival)")
+                          f"(land / ret bir grup ya da grup listesi; isteğe bağlı: land_airport, "
+                          f"require_morning_arrival)")
             continue
-        for g in (r["land"], r["ret"]):
+        for key in ("land", "ret"):
+            r[key] = [str(g) for g in r[key]] if isinstance(r[key], list) else [str(r[key])]
+        for g in r["land"] + r["ret"]:
             if g not in groups:
                 errors.append(f"route_labels: '{g}' grubu airports içinde yok")
         if r.get("land_airport") and r["land_airport"] not in airports:

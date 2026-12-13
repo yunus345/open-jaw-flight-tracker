@@ -72,8 +72,16 @@ compat:
   AND: {PT: good,   MAD: medium, BCN: good,   AND: avoid}
 medium_penalty: 25                  # added to the ranking score of "medium" pairs (not to the price)
 
+# ── Extra flight (optional) ───────────────────────────────────────────────────
+# Group -> cost of one more flight you must take during the trip when you land in
+# or fly home from that group (e.g. a city with no train to the rest of the route).
+# Added once to every combination that lands in OR returns from the group (once even
+# if both), and shown as the "ek uçuş" (extra flight) column. Leave it out to hide it.
+# ek_ucus: {BCN: 30}
+
 # ── Route labels (optional) ───────────────────────────────────────────────────
-# Short names for the itineraries you are considering. land / ret are groups.
+# Short names for the itineraries you are considering. land / ret are a group or a
+# list of groups, e.g. {land: PT, ret: [MAD, BCN], label: X}.
 # land_airport: only this landing airport matches. require_morning_arrival:
 # a later landing is flagged "<label> için geç" (too late for <label>).
 # Pairs without a label show as "diğer" (other). Leave it out to hide the column.
